@@ -651,6 +651,14 @@ Without prior written permission, users **may not** use the dataset commercially
 
 **Third-party satellite imagery, DSM/elevation products, and other third-party materials are not licensed by the AnyVisLoc authors; users must comply with the applicable third-party terms.**
 
+## 🔗 Related datasets
+
+- **OrthoLoc** provides real UAV imagery paired with digital orthophotos (DOPs) and digital surface models (DSMs) for 6-DoF visual localization and camera calibration. [Dataset and code](https://github.com/deepscenario/OrthoLoC)
+- **MovingDrone**, introduced with OrthoTrack, provides photorealistic UAV sequences with dense 6-DoF ground truth
+  and co-registered geodata for continuous trajectory evaluation.
+  [OrthoTrack paper](https://arxiv.org/abs/2606.25245) ·
+  [OrthoTrack repository](https://github.com/cvg/orthotrack)
+  
 ## 💎 Acknowledgements
 
 AnyVisLoc builds on and interfaces with several excellent open-source projects:
