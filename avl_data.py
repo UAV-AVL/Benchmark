@@ -23,6 +23,8 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset, DataLoader
 
+from avl_pose import make_enu_poses
+
 
 def _load_npz(path: Path) -> Dict[str, np.ndarray]:
     with np.load(path, allow_pickle=True) as data:
@@ -70,8 +72,11 @@ class AnyVisLocNPZDataset(Dataset):
       uav_downsample    float
       original_size     IntTensor [2], fallback equals image_size if absent
       image_size        IntTensor [2], [H, W]
-      pose_c2w          FloatTensor [4,4]
-      pose_w2c          FloatTensor [4,4]
+      pose_c2w          FloatTensor [4,4], legacy export, unchanged
+      pose_w2c          FloatTensor [4,4], legacy export, unchanged
+      pose_c2w_enu      FloatTensor [4,4], OpenCV camera to right-handed ENU
+      pose_w2c_enu      FloatTensor [4,4], inverse of pose_c2w_enu
+      xyz_enu           FloatTensor [3], [east, north, up]
       xyz               FloatTensor [3]
       euler_deg         FloatTensor [3]
       reference         dict with ref_json_path/ref_path only by default
@@ -247,6 +252,12 @@ class AnyVisLocNPZDataset(Dataset):
             "scene_name": scene_name,
             "npz_path": str(path),
         }
+
+        # Derive consistent poses without changing legacy fields or benchmark inputs.
+        c2w_enu, w2c_enu = make_enu_poses(s["xyz"], s["euler_deg"])
+        item["pose_c2w_enu"] = torch.from_numpy(c2w_enu.astype(np.float32))
+        item["pose_w2c_enu"] = torch.from_numpy(w2c_enu.astype(np.float32))
+        item["xyz_enu"] = item["pose_c2w_enu"][:3, 3].clone()
 
         # Always provide a lightweight reference pointer. load_reference only
         # controls whether this pointer is cached, not whether large arrays are read.

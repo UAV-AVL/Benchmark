@@ -261,12 +261,34 @@ Each `Lxx_????.npz` file stores one UAV image sample and its metadata. The datal
 | `K` | Camera intrinsic matrix after UAV image downsampling, shape `[3, 3]`. |
 | `dist` | Distortion coefficients, shape `[5]`. |
 | `image_size` | Loaded/downsampled UAV image size, `[H, W]`. |
-| `pose_c2w` | Camera-to-world pose matrix, shape `[4, 4]`. |
-| `pose_w2c` | World-to-camera pose matrix, shape `[4, 4]`. |
+| `pose_c2w` | Legacy exported matrix, shape `[4, 4]`. Preserved for compatibility. Do not use directly for physical pose scoring or projection. |
+| `pose_w2c` | Inverse of the legacy exported matrix, shape `[4, 4]`. Same limitation as `pose_c2w`. |
+| `pose_c2w_enu` | Derived OpenCV camera-to-local-ENU transform, shape `[4, 4]`. |
+| `pose_w2c_enu` | Inverse of `pose_c2w_enu`, shape `[4, 4]`. |
+| `xyz_enu` | Derived local position `[east, north, up]`, equal to `[xyz[0], -xyz[1], xyz[2]]`. |
 | `xyz` | UAV position in the dataset-local metric coordinate system, `[x, y, z]`. |
-| `euler_deg` | UAV attitude in degrees, `[roll, pitch, yaw]`. |
+| `euler_deg` | Released photogrammetric attitude `[roll, tilt, yaw]` in degrees. Tilt is measured from nadir. See the explicit conversion below. |
 | `reference` | Lightweight reference pointer, including `ref_json_path`, `ref_path`, and `scene_dir`. |
 | `sample_id` | Sample identifier, such as `L01_0001`. |
+
+The three ENU fields are computed by the dataloader, not stored in the existing
+NPZ files. See [coordinate and camera conventions](docs/GROUND_TRUTH.md#camera-poses-and-coordinate-conventions)
+for the rotation equation and legacy-field limitation ([Issue #22](https://github.com/UAV-AVL/Benchmark/issues/22)).
+For direct NumPy access, use:
+
+```python
+import numpy as np
+from avl_pose import make_enu_poses
+
+with np.load("Data/AnyVisLoc/Scene_15/L15_0001.npz") as sample:
+    c2w_enu, w2c_enu = make_enu_poses(sample["xyz"], sample["euler_deg"])
+# OpenCV +Z is forward. To express this direction in east/south/up, negate Y.
+viewing_direction_enu = c2w_enu[:3, 2]
+```
+
+Existing `xyz`, `euler_deg`, legacy matrices, images, intrinsics, and official
+horizontal-localization evaluation are unchanged. These derived poses do not
+establish a consistent vertical datum for UAV height or DSM-based projection.
 
 <!-- Run Full Pipeline -->
 <a name="Run-the-Full-Pipeline"></a>

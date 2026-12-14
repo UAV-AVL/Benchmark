@@ -81,3 +81,51 @@ Because the original UAV images do not share a consistent elevation reference, a
 <p align="justify">
 Overall, we have corrected the main avoidable sources of relative pose and reference-map misalignment through <strong>SfM-based aerial reconstruction, manual PnP verification, and satellite-to-aerial control-point warping</strong>. The remaining imperfections do exist, but they also reflect practical engineering problems that need to be addressed, such as how to achieve robust UAV localization when reference maps contain local distortions or other unavoidable artifacts. These issues provide meaningful directions for future research. Researchers interested in further improving the ground truth are welcome to contact us.
 </p>
+
+
+## Camera Poses and Coordinate Conventions
+
+The released `xyz` uses local map axes **east, south, up**. Its horizontal origin
+is the aerial map origin. This is a left-handed axis convention. For geometry
+libraries that require right-handed rigid poses, the dataloader additionally
+returns `xyz_enu = [xyz[0], -xyz[1], xyz[2]]` and the derived transforms
+`pose_c2w_enu` and `pose_w2c_enu`. Here ENU denotes the local projected-map
+axes, not a new absolute geodetic or vertical datum.
+
+The camera uses OpenCV axes: **X right, Y down, Z forward**. Write the released
+`euler_deg` as `[r, t, y]`, where `t` is the tilt from nadir and `y` is clockwise
+from map north. The explicit attitude conversion is
+
+```text
+R_c2enu = Rz(-y) @ Rx(t) @ Ry(r) @ diag(1, -1, -1)
+C_enu   = [xyz[0], -xyz[1], xyz[2]]
+X_enu   = R_c2enu @ X_camera + C_enu
+X_camera = R_c2enu.T @ (X_enu - C_enu)
+```
+
+`Rx`, `Ry`, and `Rz` are standard right-handed active axis rotations. Angles
+are converted from degrees to radians before evaluating them. This ordering
+specifies the released photogrammetric angle convention, including nonzero
+roll. Do not substitute a generic `Rz(y) @ Ry(t) @ Rx(r)` or a raw DJI gimbal
+Euler conversion. With zero roll, the forward direction in east/south/up is
+`[sin(y)*sin(t), -cos(y)*sin(t), -cos(t)]`. Thus zero tilt is nadir and 90 degrees
+is horizontal. At nadir, heading cannot be recovered from the forward ray alone.
+
+The raw NPZ `pose_c2w` and `pose_w2c` fields contain a **legacy Euler export**
+whose rotation block was not converted into the same physical frame as its
+translation. They are preserved byte-for-byte for compatibility, but should not
+be used directly for physical rotation evaluation, ray projection, or footprint
+construction. Use `make_enu_poses(xyz, euler_deg)` in `avl_pose.py` or the three
+new dataloader fields. A direct OpenCV-camera mapping into east/south/up would
+have a 3x3 block with determinant -1 because those map axes are left-handed.
+It must not be passed to Rodrigues or quaternion routines as an SO(3) rotation.
+
+The official horizontal-localization runners use `xyz` and `euler_deg`, not the
+legacy pose matrices. Their inputs and scoring are unchanged by this additive
+conversion. Previously trained models that used legacy rotation labels still
+need their original label decoder. This change does not recalibrate images,
+refine source attitudes, or remove the height/DSM datum limitations described
+above. For footprint projection, convert all map/DSM coordinates into the same
+frame, account for lens distortion, and reject rays that do not intersect the
+chosen surface in front of the camera. Near-horizon views may have no finite
+four-corner ground polygon.
